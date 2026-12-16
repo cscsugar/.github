@@ -1,0 +1,95 @@
+name: Deploy Lambda (reusable)
+
+# Updates an existing Lambda function's code from a zip the caller's build
+# command makes. Doesn't create functions or change their settings. Signs in
+# to AWS with GitHub OIDC only.
+#
+# The caller must grant:
+#   permissions:
+#     id-token: write
+#     contents: read
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub environment the role trusts, e.g. myapp-prod.
+        type: string
+        required: true
+      role-arn:
+        type: string
+        required: true
+      aws-region:
+        type: string
+        default: us-east-1
+      function-name:
+        type: string
+        required: true
+      working-directory:
+        description: Folder the commands run in, relative to the repo root.
+        type: string
+        default: .
+      build-command:
+        description: Command that makes the zip, e.g. "npm ci --omit=dev && zip -qr function.zip ."
+        type: string
+        required: true
+      zip-file:
+        description: Path of the zip the build makes, relative to working-directory.
+        type: string
+        default: function.zip
+      node-version:
+        description: Node to set up for the build. Leave empty to skip.
+        type: string
+        default: '22'
+      python-version:
+        description: Python to set up for the build. Leave empty to skip.
+        type: string
+        default: ''
+      publish:
+        description: Publish a new numbered version after the update.
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: deploy-lambda-${{ inputs.function-name }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - if: inputs.node-version != ''
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+      - if: inputs.python-version != ''
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ inputs.python-version }}
+      - name: Build
+        env:
+          BUILD: ${{ inputs.build-command }}
+        run: bash -euo pipefail -c "$BUILD"
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ inputs.role-arn }}
+          aws-region: ${{ inputs.aws-region }}
+      - name: Update code
+        env:
+          FN: ${{ inputs.function-name }}
+          ZIP: ${{ inputs.zip-file }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          flags=()
+          if [ "$PUBLISH" = true ]; then flags+=(--publish); fi
+          aws lambda update-function-code --function-name "$FN" --zip-file "fileb://$ZIP" "${flags[@]}" --query '[FunctionName,Version,LastUpdateStatus]' --output text
+          aws lambda wait function-updated-v2 --function-name "$FN"
+          echo "Updated $FN."

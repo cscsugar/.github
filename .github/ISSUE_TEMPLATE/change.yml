@@ -1,0 +1,21 @@
+name: Change
+description: A new feature or a change to how something works.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should change
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Who needs it and what it solves.
+    validations:
+      required: true
+  - type: input
+    id: linear
+    attributes:
+      label: Linear ticket
+      placeholder: IT-123

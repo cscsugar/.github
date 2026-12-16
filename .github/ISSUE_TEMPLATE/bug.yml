@@ -1,0 +1,22 @@
+name: Bug
+description: Something is broken or behaves wrong.
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to see it
+      description: Steps, the page or URL, and who it affects.
+    validations:
+      required: true
+  - type: input
+    id: linear
+    attributes:
+      label: Linear ticket
+      placeholder: IT-123
